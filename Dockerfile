@@ -24,6 +24,15 @@ FROM alpine:${ALPINE_VERSION} AS source-builder
 
 ARG BITCOIN_VERSION
 
+# Debug: Show DNS configuration and test connectivity
+RUN echo "=== DNS Debug ===" && \
+    cat /etc/resolv.conf && \
+    echo "=== Testing connectivity ===" && \
+    ping -c 1 8.8.8.8 2>&1 || echo "ping failed" && \
+    echo "=== Testing DNS ===" && \
+    nslookup dl-cdn.alpinelinux.org 2>&1 || echo "nslookup not available, trying wget" && \
+    wget --spider -T 5 http://dl-cdn.alpinelinux.org/alpine/v3.20/main/x86_64/APKINDEX.tar.gz 2>&1 || echo "wget test failed"
+
 # Install build dependencies (with retry for DNS stabilization in CI environments)
 RUN for i in 1 2 3 4 5; do \
       apk add --no-cache \
