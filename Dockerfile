@@ -34,6 +34,9 @@ RUN git clone --depth 1 https://github.com/bitcoin-core/guix.sigs.git
 RUN gpg --import guix.sigs/builder-keys/*.gpg 2>/dev/null || true \
     && echo "Imported $(gpg --list-keys 2>/dev/null | grep -c '^pub') keys"
 
+# Copy consensus verification script
+COPY verify-consensus.sh /build/
+
 # Download and verify Bitcoin Core binaries
 RUN set -ex \
     && ARCH_SUFFIX="" \
@@ -79,6 +82,14 @@ RUN set -ex \
     && echo "Verifying binary runs..." \
     && echo "======================================" \
     && /opt/bitcoin/bin/bitcoind --version \
+    && echo "" \
+    && echo "======================================" \
+    && echo "Verifying consensus constants..." \
+    && echo "======================================" \
+    && git clone --depth 1 --branch "v${BITCOIN_VERSION}" https://github.com/bitcoin/bitcoin.git bitcoin-src \
+    && chmod +x /build/verify-consensus.sh \
+    && /build/verify-consensus.sh /build/bitcoin-src \
+    && rm -rf bitcoin-src \
     && echo "" \
     && echo "All verification checks passed!"
 

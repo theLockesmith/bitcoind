@@ -123,10 +123,20 @@ The build process includes multiple layers of verification:
 2. **SHA256 Checksum Verification**
    - Verifies downloaded binary matches signed checksum file
 
-3. **Runtime Verification**
+3. **Consensus Constants Verification**
+   - Clones Bitcoin Core source for the version being built
+   - Verifies critical consensus constants are unchanged:
+     - **21M hard cap**: `MAX_MONEY = 2,100,000,000,000,000` satoshis
+     - **Halving interval**: 210,000 blocks
+     - **Initial reward**: 50 BTC
+     - **COIN constant**: 100,000,000 satoshis per BTC
+     - **Block weight limit**: 4,000,000 weight units
+   - Build fails if any consensus constant is missing or modified
+
+4. **Runtime Verification**
    - Runs `bitcoind --version` during build to ensure binary executes
 
-4. **Runtime Security**
+5. **Runtime Security**
    - No root privileges required
    - Supports OpenShift arbitrary UIDs
    - No `chown` operations in entrypoint
