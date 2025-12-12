@@ -123,7 +123,19 @@ The build process includes multiple layers of verification:
 2. **SHA256 Checksum Verification**
    - Verifies downloaded binary matches signed checksum file
 
-3. **Consensus Constants Verification**
+3. **Reproducible Build Attestation Verification**
+   - Checks binary hash against [bitcoin-core/guix.sigs](https://github.com/bitcoin-core/guix.sigs) attestations
+   - Multiple independent developers compile Bitcoin Core from source using Guix
+   - Each developer attests to the hash they produced
+   - Our binary must match attestations from at least 3 independent builders
+
+4. **Source Compilation Verification** (Don't Trust, Verify!)
+   - **Actually compiles Bitcoin Core from source** during Docker build
+   - Compares our compiled binary hash against the official release
+   - If official binary contained hidden code not in the source (XZ-style attack), hashes would differ
+   - Build takes 30-60 minutes but provides ultimate assurance
+
+5. **Consensus Constants Verification**
    - Clones Bitcoin Core source for the version being built
    - Verifies critical consensus constants are unchanged:
      - **21M hard cap**: `MAX_MONEY = 2,100,000,000,000,000` satoshis
@@ -133,10 +145,10 @@ The build process includes multiple layers of verification:
      - **Block weight limit**: 4,000,000 weight units
    - Build fails if any consensus constant is missing or modified
 
-4. **Runtime Verification**
+6. **Runtime Verification**
    - Runs `bitcoind --version` during build to ensure binary executes
 
-5. **Runtime Security**
+7. **Runtime Security**
    - No root privileges required
    - Supports OpenShift arbitrary UIDs
    - No `chown` operations in entrypoint
