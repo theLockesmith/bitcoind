@@ -24,16 +24,11 @@ FROM alpine:${ALPINE_VERSION} AS source-builder
 
 ARG BITCOIN_VERSION
 
-# Debug: Show DNS configuration and test connectivity
-RUN echo "=== DNS Debug ===" && \
-    cat /etc/resolv.conf && \
-    echo "=== Testing connectivity ===" && \
-    ping -c 1 8.8.8.8 2>&1 || echo "ping failed" && \
-    echo "=== Testing DNS ===" && \
-    nslookup dl-cdn.alpinelinux.org 2>&1 || echo "nslookup not available, trying wget" && \
-    wget --spider -T 5 http://dl-cdn.alpinelinux.org/alpine/v3.20/main/x86_64/APKINDEX.tar.gz 2>&1 || echo "wget test failed"
+# Force IPv4-only DNS resolution (cluster lacks IPv6 egress)
+# This creates gai.conf to prefer IPv4 addresses over IPv6
+RUN echo "precedence ::ffff:0:0/96 100" > /etc/gai.conf
 
-# Install build dependencies (with retry for DNS stabilization in CI environments)
+# Install build dependencies (with retry for transient network issues)
 RUN for i in 1 2 3 4 5; do \
       apk add --no-cache \
         autoconf \
@@ -86,7 +81,10 @@ ARG TARGETARCH
 # Minimum number of valid GPG signatures required
 ARG MIN_SIGNATURES=3
 
-# Install verification tools (with retry for DNS stabilization in CI environments)
+# Force IPv4-only DNS resolution (cluster lacks IPv6 egress)
+RUN echo "precedence ::ffff:0:0/96 100" > /etc/gai.conf
+
+# Install verification tools (with retry for transient network issues)
 RUN for i in 1 2 3 4 5; do \
       apk add --no-cache gnupg curl git bash \
       && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
@@ -200,7 +198,10 @@ LABEL org.opencontainers.image.title="Bitcoin Core" \
       org.opencontainers.image.version="${BITCOIN_VERSION}" \
       org.opencontainers.image.source="https://git.coldforge.xyz/coldforge/bitcoind"
 
-# Install runtime dependencies (with retry for DNS stabilization in CI environments)
+# Force IPv4-only DNS resolution (cluster lacks IPv6 egress)
+RUN echo "precedence ::ffff:0:0/96 100" > /etc/gai.conf
+
+# Install runtime dependencies (with retry for transient network issues)
 RUN for i in 1 2 3 4 5; do \
       apk add --no-cache \
         libevent \
