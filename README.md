@@ -14,20 +14,20 @@ OpenShift/Kubernetes-compatible Bitcoin Core Docker image with automated CI/CD p
 
 ```bash
 # Pull from registry
-docker pull registry.coldforge.xyz/coldforge/bitcoind:30.0
+docker pull git.coldforge.xyz:5050/coldforge/bitcoind:30.0
 
 # Run (mainnet)
 docker run -d \
   -v bitcoin-data:/data \
   -p 8333:8333 \
   -p 8332:8332 \
-  registry.coldforge.xyz/coldforge/bitcoind:30.0
+  git.coldforge.xyz:5050/coldforge/bitcoind:30.0
 
 # Run with custom config
 docker run -d \
   -v bitcoin-data:/data \
   -e BITCOIN_EXTRA_ARGS="-txindex=1 -rpcallowip=0.0.0.0/0" \
-  registry.coldforge.xyz/coldforge/bitcoind:30.0
+  git.coldforge.xyz:5050/coldforge/bitcoind:30.0
 ```
 
 ## Kubernetes Deployment
@@ -42,7 +42,7 @@ spec:
     spec:
       containers:
       - name: bitcoind
-        image: registry.coldforge.xyz/coldforge/bitcoind:30.0
+        image: git.coldforge.xyz:5050/coldforge/bitcoind:30.0
         env:
         - name: BITCOIN_EXTRA_ARGS
           value: |

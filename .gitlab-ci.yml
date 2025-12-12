@@ -4,7 +4,7 @@
 # - Multi-arch builds (amd64, arm64)
 # - Automatic version detection from Bitcoin Core releases
 # - Security scanning with Trivy
-# - Push to Harbor registry
+# - Push to GitLab Container Registry
 #
 # Manual triggers:
 # - Run pipeline with BITCOIN_VERSION variable to build specific version
@@ -22,9 +22,9 @@ stages:
 variables:
   # Default version - override in scheduled/manual pipelines
   BITCOIN_VERSION: "30.0"
-  # Registry configuration
-  REGISTRY: registry.coldforge.xyz
-  IMAGE_NAME: coldforge/bitcoind
+  # Registry configuration - GitLab Container Registry
+  REGISTRY: ${CI_REGISTRY}
+  IMAGE_NAME: ${CI_REGISTRY_IMAGE}
   # Build configuration
   DOCKER_BUILDKIT: "1"
   DOCKER_DRIVER: overlay2
@@ -41,7 +41,7 @@ variables:
     DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
   before_script:
     - docker info
-    - echo "${HARBOR_PASSWORD}" | docker login -u "${HARBOR_USERNAME}" --password-stdin ${REGISTRY}
+    - echo "${CI_REGISTRY_PASSWORD}" | docker login -u "${CI_REGISTRY_USER}" --password-stdin ${CI_REGISTRY}
 
 # Check for new Bitcoin Core releases
 check-releases:
@@ -59,7 +59,7 @@ check-releases:
       echo "Configured version: ${BITCOIN_VERSION}"
 
       # Check if we already have this version
-      EXISTING=$(curl -s "https://${REGISTRY}/v2/${IMAGE_NAME}/tags/list" 2>/dev/null | jq -r ".tags[]" 2>/dev/null | grep "^${LATEST}$" || true)
+      EXISTING=$(curl -s "https://${CI_REGISTRY}/v2/${CI_PROJECT_PATH}/tags/list" 2>/dev/null | jq -r ".tags[]" 2>/dev/null | grep "^${LATEST}$" || true)
 
       if [ -n "${EXISTING}" ]; then
         echo "Version ${LATEST} already exists in registry, skipping build"
@@ -97,7 +97,7 @@ build:
         --push \
         .
 
-      echo "Build complete: ${REGISTRY}/${IMAGE_NAME}:${BITCOIN_VERSION}"
+      echo "Build complete: ${IMAGE_NAME}:${BITCOIN_VERSION}"
 
 # Security scan with Trivy
 scan:
