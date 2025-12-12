@@ -24,9 +24,10 @@ FROM alpine:${ALPINE_VERSION} AS source-builder
 
 ARG BITCOIN_VERSION
 
-# Force IPv4-only DNS resolution (cluster lacks IPv6 egress)
-# This creates gai.conf to prefer IPv4 addresses over IPv6
-RUN echo "precedence ::ffff:0:0/96 100" > /etc/gai.conf
+# Force IPv4 for Alpine CDN by adding /etc/hosts entry
+# The cluster's DNS returns IPv6 addresses first, but IPv6 egress isn't available
+# This maps the Alpine CDN hostname to an IPv4 address (Fastly CDN)
+RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts
 
 # Install build dependencies (with retry for transient network issues)
 RUN for i in 1 2 3 4 5; do \
@@ -81,8 +82,8 @@ ARG TARGETARCH
 # Minimum number of valid GPG signatures required
 ARG MIN_SIGNATURES=3
 
-# Force IPv4-only DNS resolution (cluster lacks IPv6 egress)
-RUN echo "precedence ::ffff:0:0/96 100" > /etc/gai.conf
+# Force IPv4 for Alpine CDN by adding /etc/hosts entry
+RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts
 
 # Install verification tools (with retry for transient network issues)
 RUN for i in 1 2 3 4 5; do \
@@ -198,8 +199,8 @@ LABEL org.opencontainers.image.title="Bitcoin Core" \
       org.opencontainers.image.version="${BITCOIN_VERSION}" \
       org.opencontainers.image.source="https://git.coldforge.xyz/coldforge/bitcoind"
 
-# Force IPv4-only DNS resolution (cluster lacks IPv6 egress)
-RUN echo "precedence ::ffff:0:0/96 100" > /etc/gai.conf
+# Force IPv4 for Alpine CDN by adding /etc/hosts entry
+RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts
 
 # Install runtime dependencies (with retry for transient network issues)
 RUN for i in 1 2 3 4 5; do \
