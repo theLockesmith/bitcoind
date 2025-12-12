@@ -1,7 +1,8 @@
 # Bitcoin Core Docker Image CI/CD Pipeline
 #
 # Features:
-# - Multi-arch builds (amd64, arm64)
+# - Kaniko-based builds (no Docker-in-Docker required)
+# - Full security verification (GPG, attestations, consensus, source compilation)
 # - Automatic version detection from Bitcoin Core releases
 # - Security scanning with Trivy
 # - Push to GitLab Container Registry
@@ -11,40 +12,21 @@
 #
 # Scheduled triggers:
 # - Set up a schedule to check for new releases daily/weekly
+#
+# Note: Build takes 30-60+ minutes due to source compilation verification
 
 stages:
   - check
   - build
   - scan
   - push
-  - notify
 
 variables:
   # Default version - override in scheduled/manual pipelines
   BITCOIN_VERSION: "30.0"
-  # Registry configuration - GitLab Container Registry
-  REGISTRY: ${CI_REGISTRY}
-  IMAGE_NAME: ${CI_REGISTRY_IMAGE}
-  # Build configuration
-  DOCKER_BUILDKIT: "1"
-  DOCKER_DRIVER: overlay2
-  # Git configuration - use standard clone instead of pipeline refs
+  # Git configuration
   GIT_STRATEGY: clone
   GIT_DEPTH: "10"
-
-# Template for Docker-in-Docker jobs
-.dind:
-  image: docker:27
-  services:
-    - docker:27-dind
-  variables:
-    DOCKER_HOST: tcp://docker:2376
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_TLS_VERIFY: 1
-    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
-  before_script:
-    - docker info
-    - echo "${CI_REGISTRY_PASSWORD}" | docker login -u "${CI_REGISTRY_USER}" --password-stdin ${CI_REGISTRY}
 
 # Check for new Bitcoin Core releases
 check-releases:
@@ -76,31 +58,34 @@ check-releases:
       dotenv: build.env
     expire_in: 1 hour
 
-# Build multi-arch image
+# Build image with Kaniko (amd64)
+# Note: Multi-arch requires separate builds or manifest list
 build:
   stage: build
-  extends: .dind
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_PIPELINE_SOURCE == "schedule"
+  timeout: 3h
   script:
+    # Create docker config for registry authentication
+    - |
+      echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+    # Build and push
     - |
       echo "Building Bitcoin Core ${BITCOIN_VERSION}..."
-
-      # Set up buildx for multi-arch
-      docker buildx create --use --name multiarch --driver docker-container
-
-      # Build and push to registry with multiple tags
-      docker buildx build \
-        --platform linux/amd64,linux/arm64 \
-        --build-arg BITCOIN_VERSION=${BITCOIN_VERSION} \
-        --tag ${REGISTRY}/${IMAGE_NAME}:${BITCOIN_VERSION} \
-        --tag ${REGISTRY}/${IMAGE_NAME}:latest \
-        --push \
-        .
-
-      echo "Build complete: ${IMAGE_NAME}:${BITCOIN_VERSION}"
+      echo "This will take 30-60+ minutes due to source compilation verification."
+      /kaniko/executor \
+        --context "${CI_PROJECT_DIR}" \
+        --dockerfile "${CI_PROJECT_DIR}/Dockerfile" \
+        --build-arg "BITCOIN_VERSION=${BITCOIN_VERSION}" \
+        --destination "${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}" \
+        --destination "${CI_REGISTRY_IMAGE}:latest" \
+        --cache=true \
+        --cache-repo="${CI_REGISTRY_IMAGE}/cache"
 
 # Security scan with Trivy
 scan:
@@ -119,13 +104,15 @@ scan:
         --severity HIGH,CRITICAL \
         --exit-code 0 \
         --format table \
-        ${REGISTRY}/${IMAGE_NAME}:${BITCOIN_VERSION}
+        ${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}
   allow_failure: true
 
-# Tag as stable after successful scan
+# Tag as stable after successful scan (manual)
 tag-stable:
   stage: push
-  extends: .dind
+  image:
+    name: gcr.io/go-containerregistry/crane:debug
+    entrypoint: [""]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
@@ -134,24 +121,8 @@ tag-stable:
     - scan
   script:
     - |
-      # Pull and retag as stable
-      docker pull ${REGISTRY}/${IMAGE_NAME}:${BITCOIN_VERSION}
-      docker tag ${REGISTRY}/${IMAGE_NAME}:${BITCOIN_VERSION} ${REGISTRY}/${IMAGE_NAME}:stable
-      docker push ${REGISTRY}/${IMAGE_NAME}:stable
+      # Authenticate to registry
+      crane auth login -u "${CI_REGISTRY_USER}" -p "${CI_REGISTRY_PASSWORD}" "${CI_REGISTRY}"
+      # Copy/tag as stable without pulling the full image
+      crane copy "${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}" "${CI_REGISTRY_IMAGE}:stable"
       echo "Tagged ${BITCOIN_VERSION} as stable"
-
-# Optional: Create MR to update Atlas deployment
-update-atlas:
-  stage: notify
-  image: alpine:3.20
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $UPDATE_ATLAS == "true"
-      when: manual
-  needs:
-    - build
-  script:
-    - apk add --no-cache git curl
-    - |
-      echo "TODO: Create MR to update Atlas bitcoin-bitcoind role"
-      echo "New image: ${REGISTRY}/${IMAGE_NAME}:${BITCOIN_VERSION}"
-      # This could clone the atlas repo and create an MR via GitLab API
