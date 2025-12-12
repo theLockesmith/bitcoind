@@ -24,23 +24,26 @@ FROM alpine:${ALPINE_VERSION} AS source-builder
 
 ARG BITCOIN_VERSION
 
-# Install build dependencies
-RUN apk add --no-cache \
-    autoconf \
-    automake \
-    boost-dev \
-    build-base \
-    chrpath \
-    file \
-    libevent-dev \
-    libtool \
-    linux-headers \
-    sqlite-dev \
-    zeromq-dev \
-    git \
-    cmake \
-    pkgconf \
-    python3
+# Install build dependencies (with retry for DNS stabilization in CI environments)
+RUN for i in 1 2 3 4 5; do \
+      apk add --no-cache \
+        autoconf \
+        automake \
+        boost-dev \
+        build-base \
+        chrpath \
+        file \
+        libevent-dev \
+        libtool \
+        linux-headers \
+        sqlite-dev \
+        zeromq-dev \
+        git \
+        cmake \
+        pkgconf \
+        python3 \
+      && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
+    done
 
 WORKDIR /build
 
@@ -74,8 +77,11 @@ ARG TARGETARCH
 # Minimum number of valid GPG signatures required
 ARG MIN_SIGNATURES=3
 
-# Install verification tools
-RUN apk add --no-cache gnupg curl git bash
+# Install verification tools (with retry for DNS stabilization in CI environments)
+RUN for i in 1 2 3 4 5; do \
+      apk add --no-cache gnupg curl git bash \
+      && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
+    done
 
 WORKDIR /build
 
@@ -185,16 +191,19 @@ LABEL org.opencontainers.image.title="Bitcoin Core" \
       org.opencontainers.image.version="${BITCOIN_VERSION}" \
       org.opencontainers.image.source="https://git.coldforge.xyz/coldforge/bitcoind"
 
-# Install runtime dependencies
-RUN apk add --no-cache \
-      libevent \
-      libzmq \
-      libgcc \
-      libstdc++ \
-      boost-system \
-      boost-filesystem \
-      boost-thread \
-      sqlite-libs \
+# Install runtime dependencies (with retry for DNS stabilization in CI environments)
+RUN for i in 1 2 3 4 5; do \
+      apk add --no-cache \
+        libevent \
+        libzmq \
+        libgcc \
+        libstdc++ \
+        boost-system \
+        boost-filesystem \
+        boost-thread \
+        sqlite-libs \
+      && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
+    done \
     && addgroup -g 1000 bitcoin \
     && adduser -u 1000 -G bitcoin -s /sbin/nologin -D bitcoin
 
