@@ -111,10 +111,25 @@ docker buildx build \
 
 ## Security
 
-- Binaries are downloaded from official bitcoincore.org
-- SHA256 checksums are verified during build
-- No root privileges required at runtime
-- Supports OpenShift restricted SCC
+The build process includes multiple layers of verification:
+
+1. **GPG Signature Verification**
+   - Clones [bitcoin-core/guix.sigs](https://github.com/bitcoin-core/guix.sigs) to get official builder keys
+   - Imports all known Bitcoin Core developer keys
+   - Verifies `SHA256SUMS.asc` has valid signatures
+   - **Requires minimum 3 valid signatures** (configurable via `MIN_SIGNATURES` build arg)
+   - Build fails if signature threshold not met
+
+2. **SHA256 Checksum Verification**
+   - Verifies downloaded binary matches signed checksum file
+
+3. **Runtime Verification**
+   - Runs `bitcoind --version` during build to ensure binary executes
+
+4. **Runtime Security**
+   - No root privileges required
+   - Supports OpenShift arbitrary UIDs
+   - No `chown` operations in entrypoint
 
 ## License
 

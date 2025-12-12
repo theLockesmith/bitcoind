@@ -4,6 +4,12 @@
 # Build args:
 #   BITCOIN_VERSION - Bitcoin Core version (e.g., 30.0, 29.1)
 #   TARGETARCH - Target architecture (amd64, arm64)
+#
+# Security:
+#   - Downloads official binaries from bitcoincore.org
+#   - Verifies SHA256 checksum
+#   - Verifies GPG signatures from Bitcoin Core developers
+#   - Requires minimum number of valid signatures (configurable)
 
 ARG BITCOIN_VERSION=30.0
 ARG ALPINE_VERSION=3.20
@@ -13,13 +19,22 @@ FROM alpine:${ALPINE_VERSION} AS builder
 
 ARG BITCOIN_VERSION
 ARG TARGETARCH
+# Minimum number of valid GPG signatures required
+ARG MIN_SIGNATURES=3
 
 # Install verification tools
-RUN apk add --no-cache gnupg curl
+RUN apk add --no-cache gnupg curl git bash
 
 WORKDIR /build
 
-# Download Bitcoin Core binaries and signatures
+# Clone guix.sigs repo to get builder keys
+RUN git clone --depth 1 https://github.com/bitcoin-core/guix.sigs.git
+
+# Import all builder keys
+RUN gpg --import guix.sigs/builder-keys/*.gpg 2>/dev/null || true \
+    && echo "Imported $(gpg --list-keys 2>/dev/null | grep -c '^pub') keys"
+
+# Download and verify Bitcoin Core binaries
 RUN set -ex \
     && ARCH_SUFFIX="" \
     && case "${TARGETARCH}" in \
@@ -30,15 +45,42 @@ RUN set -ex \
     && BITCOIN_URL="https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_VERSION}/bitcoin-${BITCOIN_VERSION}-${ARCH_SUFFIX}.tar.gz" \
     && SHASUMS_URL="https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_VERSION}/SHA256SUMS" \
     && SHASUMS_ASC_URL="https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_VERSION}/SHA256SUMS.asc" \
-    && echo "Downloading Bitcoin Core ${BITCOIN_VERSION} for ${ARCH_SUFFIX}..." \
+    && echo "======================================" \
+    && echo "Downloading Bitcoin Core ${BITCOIN_VERSION}" \
+    && echo "======================================" \
     && curl -SLO "${BITCOIN_URL}" \
     && curl -SLO "${SHASUMS_URL}" \
     && curl -SLO "${SHASUMS_ASC_URL}" \
+    && echo "" \
+    && echo "======================================" \
+    && echo "Verifying GPG signatures..." \
+    && echo "======================================" \
+    && GOOD_SIGS=$(gpg --verify --status-fd 1 SHA256SUMS.asc SHA256SUMS 2>/dev/null | grep -c "GOODSIG" || true) \
+    && echo "Found ${GOOD_SIGS} valid signature(s)" \
+    && if [ "${GOOD_SIGS}" -lt "${MIN_SIGNATURES}" ]; then \
+         echo "ERROR: Only ${GOOD_SIGS} valid signatures, need at least ${MIN_SIGNATURES}"; \
+         echo "This could indicate a compromised release!"; \
+         exit 1; \
+       fi \
+    && echo "GPG verification passed (${GOOD_SIGS} valid signatures)" \
+    && echo "" \
+    && echo "======================================" \
     && echo "Verifying SHA256 checksum..." \
+    && echo "======================================" \
     && grep "bitcoin-${BITCOIN_VERSION}-${ARCH_SUFFIX}.tar.gz" SHA256SUMS | sha256sum -c - \
+    && echo "" \
+    && echo "======================================" \
     && echo "Extracting binaries..." \
+    && echo "======================================" \
     && tar -xzf "bitcoin-${BITCOIN_VERSION}-${ARCH_SUFFIX}.tar.gz" \
-    && mv "bitcoin-${BITCOIN_VERSION}" /opt/bitcoin
+    && mv "bitcoin-${BITCOIN_VERSION}" /opt/bitcoin \
+    && echo "" \
+    && echo "======================================" \
+    && echo "Verifying binary runs..." \
+    && echo "======================================" \
+    && /opt/bitcoin/bin/bitcoind --version \
+    && echo "" \
+    && echo "All verification checks passed!"
 
 # Runtime stage
 FROM alpine:${ALPINE_VERSION}
