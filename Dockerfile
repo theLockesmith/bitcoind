@@ -63,6 +63,7 @@ RUN cmake -B build \
     -DBUILD_TESTS=OFF \
     -DBUILD_BENCH=OFF \
     -DENABLE_WALLET=ON \
+    -DENABLE_IPC=OFF \
     -DWITH_ZMQ=ON \
     -DCMAKE_BUILD_TYPE=Release
 
