@@ -79,7 +79,6 @@ RUN sha256sum /build/bitcoin/build/bin/bitcoind > /build/compiled-hash.txt \
 FROM alpine:${ALPINE_VERSION} AS verifier
 
 ARG BITCOIN_VERSION
-ARG TARGETARCH
 # Minimum number of valid GPG signatures required
 ARG MIN_SIGNATURES=3
 
@@ -109,12 +108,14 @@ COPY verify-attestations.sh /build/
 COPY --from=source-builder /build/compiled-hash.txt /build/
 
 # Download and verify Bitcoin Core binaries
+# Detect architecture at runtime since TARGETARCH may not be set in Kaniko
 RUN set -ex \
     && ARCH_SUFFIX="" \
-    && case "${TARGETARCH}" in \
-         amd64) ARCH_SUFFIX="x86_64-linux-gnu" ;; \
-         arm64) ARCH_SUFFIX="aarch64-linux-gnu" ;; \
-         *) echo "Unsupported architecture: ${TARGETARCH}" && exit 1 ;; \
+    && DETECTED_ARCH=$(uname -m) \
+    && case "${DETECTED_ARCH}" in \
+         x86_64) ARCH_SUFFIX="x86_64-linux-gnu" ;; \
+         aarch64) ARCH_SUFFIX="aarch64-linux-gnu" ;; \
+         *) echo "Unsupported architecture: ${DETECTED_ARCH}" && exit 1 ;; \
        esac \
     && BITCOIN_URL="https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_VERSION}/bitcoin-${BITCOIN_VERSION}-${ARCH_SUFFIX}.tar.gz" \
     && SHASUMS_URL="https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_VERSION}/SHA256SUMS" \
