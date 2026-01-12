@@ -38,10 +38,10 @@ check() {
 }
 
 # 21 Million Hard Cap
-# MAX_MONEY = 21 million BTC in satoshis (21,000,000 * 100,000,000)
+# MAX_MONEY = 21 million BTC (expressed as 21000000 * COIN)
 check "21M hard cap (MAX_MONEY)" \
     "src/consensus/amount.h" \
-    "2100000000000000"
+    "21000000 \* COIN"
 
 # Halving Interval - 210,000 blocks
 check "Halving interval (210,000 blocks)" \
