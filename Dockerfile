@@ -73,20 +73,21 @@ RUN sha256sum /build/bitcoin/build/bin/bitcoind > /build/compiled-hash.txt \
 
 # =============================================================================
 # Stage 2: Download official release and verify everything
+# Uses Debian because Bitcoin Core releases are glibc-linked
 # =============================================================================
-FROM alpine:${ALPINE_VERSION} AS verifier
+FROM debian:bookworm-slim AS verifier
 
 ARG BITCOIN_VERSION
 # Minimum number of valid GPG signatures required
 ARG MIN_SIGNATURES=3
 
-# Force IPv4 for Alpine CDN and install verification tools
-# Must combine hosts modification with apk in same RUN for Kaniko compatibility
-RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts && \
-    for i in 1 2 3 4 5; do \
-      apk add --no-cache gnupg curl git bash \
-      && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
-    done
+# Install verification tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gnupg \
+      curl \
+      ca-certificates \
+      git \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
 
@@ -189,8 +190,9 @@ RUN set -ex \
 
 # =============================================================================
 # Stage 3: Runtime image (minimal)
+# Uses Debian because Bitcoin Core releases are glibc-linked
 # =============================================================================
-FROM alpine:${ALPINE_VERSION}
+FROM debian:bookworm-slim
 
 ARG BITCOIN_VERSION
 
@@ -199,23 +201,14 @@ LABEL org.opencontainers.image.title="Bitcoin Core" \
       org.opencontainers.image.version="${BITCOIN_VERSION}" \
       org.opencontainers.image.source="https://git.coldforge.xyz/coldforge/bitcoind"
 
-# Force IPv4 for Alpine CDN and install runtime dependencies
-# Must combine hosts modification with apk in same RUN for Kaniko compatibility
-RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts && \
-    for i in 1 2 3 4 5; do \
-      apk add --no-cache \
-        libevent \
-        libzmq \
-        libgcc \
-        libstdc++ \
-        boost-system \
-        boost-filesystem \
-        boost-thread \
-        sqlite-libs \
-      && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
-    done && \
-    addgroup -g 1000 bitcoin && \
-    adduser -u 1000 -G bitcoin -s /sbin/nologin -D bitcoin
+# Install minimal runtime dependencies and create bitcoin user
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libevent-2.1-7 \
+      libzmq5 \
+      libsqlite3-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 1000 bitcoin \
+    && useradd -u 1000 -g bitcoin -s /sbin/nologin -M bitcoin
 
 # Copy verified binaries from verifier stage
 COPY --from=verifier /opt/bitcoin/bin/bitcoind /usr/local/bin/
