@@ -23,7 +23,7 @@ stages:
 
 variables:
   # Default version - override in scheduled/manual pipelines
-  BITCOIN_VERSION: "30.0"
+  BITCOIN_VERSION: "30.2"
   # Git configuration
   GIT_STRATEGY: clone
   GIT_DEPTH: "10"

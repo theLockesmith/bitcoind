@@ -13,7 +13,7 @@
 #   5. Consensus constants verification (21M cap, halving, etc.)
 #   6. Runtime verification (binary executes correctly)
 
-ARG BITCOIN_VERSION=30.0
+ARG BITCOIN_VERSION=30.2
 ARG ALPINE_VERSION=3.20
 
 # =============================================================================
