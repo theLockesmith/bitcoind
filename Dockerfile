@@ -24,13 +24,11 @@ FROM alpine:${ALPINE_VERSION} AS source-builder
 
 ARG BITCOIN_VERSION
 
-# Force IPv4 for Alpine CDN by adding /etc/hosts entry
+# Force IPv4 for Alpine CDN and install build dependencies
 # The cluster's DNS returns IPv6 addresses first, but IPv6 egress isn't available
-# This maps the Alpine CDN hostname to an IPv4 address (Fastly CDN)
-RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts
-
-# Install build dependencies (with retry for transient network issues)
-RUN for i in 1 2 3 4 5; do \
+# Must combine hosts modification with apk in same RUN for Kaniko compatibility
+RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts && \
+    for i in 1 2 3 4 5; do \
       apk add --no-cache \
         autoconf \
         automake \
@@ -82,11 +80,10 @@ ARG BITCOIN_VERSION
 # Minimum number of valid GPG signatures required
 ARG MIN_SIGNATURES=3
 
-# Force IPv4 for Alpine CDN by adding /etc/hosts entry
-RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts
-
-# Install verification tools (with retry for transient network issues)
-RUN for i in 1 2 3 4 5; do \
+# Force IPv4 for Alpine CDN and install verification tools
+# Must combine hosts modification with apk in same RUN for Kaniko compatibility
+RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts && \
+    for i in 1 2 3 4 5; do \
       apk add --no-cache gnupg curl git bash \
       && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
     done
@@ -201,11 +198,10 @@ LABEL org.opencontainers.image.title="Bitcoin Core" \
       org.opencontainers.image.version="${BITCOIN_VERSION}" \
       org.opencontainers.image.source="https://git.coldforge.xyz/coldforge/bitcoind"
 
-# Force IPv4 for Alpine CDN by adding /etc/hosts entry
-RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts
-
-# Install runtime dependencies (with retry for transient network issues)
-RUN for i in 1 2 3 4 5; do \
+# Force IPv4 for Alpine CDN and install runtime dependencies
+# Must combine hosts modification with apk in same RUN for Kaniko compatibility
+RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts && \
+    for i in 1 2 3 4 5; do \
       apk add --no-cache \
         libevent \
         libzmq \
@@ -216,9 +212,9 @@ RUN for i in 1 2 3 4 5; do \
         boost-thread \
         sqlite-libs \
       && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
-    done \
-    && addgroup -g 1000 bitcoin \
-    && adduser -u 1000 -G bitcoin -s /sbin/nologin -D bitcoin
+    done && \
+    addgroup -g 1000 bitcoin && \
+    adduser -u 1000 -G bitcoin -s /sbin/nologin -D bitcoin
 
 # Copy verified binaries from verifier stage
 COPY --from=verifier /opt/bitcoin/bin/bitcoind /usr/local/bin/
