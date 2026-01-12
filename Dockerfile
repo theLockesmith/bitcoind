@@ -93,10 +93,6 @@ WORKDIR /build
 # Clone guix.sigs repo to get builder keys
 RUN git clone --depth 1 https://github.com/bitcoin-core/guix.sigs.git
 
-# Import all builder keys
-RUN gpg --import guix.sigs/builder-keys/*.gpg 2>/dev/null || true \
-    && echo "Imported $(gpg --list-keys 2>/dev/null | grep -c '^pub') keys"
-
 # Copy verification scripts
 COPY verify-consensus.sh /build/
 COPY verify-attestations.sh /build/
@@ -105,8 +101,13 @@ COPY verify-attestations.sh /build/
 COPY --from=source-builder /build/compiled-hash.txt /build/
 
 # Download and verify Bitcoin Core binaries
-# Detect architecture at runtime since TARGETARCH may not be set in Kaniko
+# Import GPG keys and verify in same RUN for Kaniko compatibility
 RUN set -ex \
+    && echo "======================================" \
+    && echo "Importing GPG keys..." \
+    && echo "======================================" \
+    && gpg --import guix.sigs/builder-keys/*.gpg \
+    && echo "Imported $(gpg --list-keys 2>/dev/null | grep -c '^pub') keys" \
     && ARCH_SUFFIX="" \
     && DETECTED_ARCH=$(uname -m) \
     && case "${DETECTED_ARCH}" in \
