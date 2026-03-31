@@ -79,6 +79,7 @@ build:
       echo "Building Bitcoin Core ${BITCOIN_VERSION}..."
       echo "This will take 30-60+ minutes due to source compilation verification."
       docker build \
+        --network=host \
         --build-arg "BITCOIN_VERSION=${BITCOIN_VERSION}" \
         --tag "${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}" \
         --tag "${CI_REGISTRY_IMAGE}:latest" \
