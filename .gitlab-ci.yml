@@ -27,11 +27,6 @@ variables:
   # Git configuration
   GIT_STRATEGY: clone
   GIT_DEPTH: "10"
-  # Docker-in-Docker settings
-  DOCKER_HOST: tcp://docker:2376
-  DOCKER_TLS_CERTDIR: "/certs"
-  DOCKER_TLS_VERIFY: 1
-  DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
 
 # Check for new Bitcoin Core releases
 check-releases:
@@ -65,14 +60,12 @@ check-releases:
       dotenv: build.env
     expire_in: 1 hour
 
-# Build image with Docker-in-Docker on local runner
+# Build image on local runner (uses host docker socket)
 build:
   stage: build
   tags:
     - local
   image: docker:27
-  services:
-    - docker:27-dind
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
