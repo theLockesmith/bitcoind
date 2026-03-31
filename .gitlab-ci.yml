@@ -1,7 +1,7 @@
 # Bitcoin Core Docker Image CI/CD Pipeline
 #
 # Features:
-# - Kaniko-based builds (no Docker-in-Docker required)
+# - Docker-in-Docker builds on local runner (icebox)
 # - Full security verification (GPG, attestations, consensus, source compilation)
 # - Automatic version detection from Bitcoin Core releases
 # - Security scanning with Trivy
@@ -27,10 +27,17 @@ variables:
   # Git configuration
   GIT_STRATEGY: clone
   GIT_DEPTH: "10"
+  # Docker-in-Docker settings
+  DOCKER_HOST: tcp://docker:2376
+  DOCKER_TLS_CERTDIR: "/certs"
+  DOCKER_TLS_VERIFY: 1
+  DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
 
 # Check for new Bitcoin Core releases
 check-releases:
   stage: check
+  tags:
+    - local
   image: alpine:3.20
   rules:
     - if: $CHECK_NEW_RELEASES == "true"
@@ -58,38 +65,39 @@ check-releases:
       dotenv: build.env
     expire_in: 1 hour
 
-# Build image with Kaniko (amd64)
-# Note: Multi-arch requires separate builds or manifest list
+# Build image with Docker-in-Docker on local runner
 build:
   stage: build
-  image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
-    entrypoint: [""]
+  tags:
+    - local
+  image: docker:27
+  services:
+    - docker:27-dind
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_PIPELINE_SOURCE == "schedule"
   timeout: 3h
+  before_script:
+    - docker info
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    # Create docker config for registry authentication
-    - |
-      echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf "%s:%s" "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
-    # Build and push
     - |
       echo "Building Bitcoin Core ${BITCOIN_VERSION}..."
       echo "This will take 30-60+ minutes due to source compilation verification."
-      /kaniko/executor \
-        --context "${CI_PROJECT_DIR}" \
-        --dockerfile "${CI_PROJECT_DIR}/Dockerfile" \
+      docker build \
         --build-arg "BITCOIN_VERSION=${BITCOIN_VERSION}" \
-        --destination "${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}" \
-        --destination "${CI_REGISTRY_IMAGE}:latest" \
-        --cache=true \
-        --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+        --tag "${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}" \
+        --tag "${CI_REGISTRY_IMAGE}:latest" \
+        .
+    - docker push "${CI_REGISTRY_IMAGE}:${BITCOIN_VERSION}"
+    - docker push "${CI_REGISTRY_IMAGE}:latest"
 
 # Security scan with Trivy
 scan:
   stage: scan
+  tags:
+    - local
   image:
     name: aquasec/trivy:latest
     entrypoint: [""]
@@ -110,6 +118,8 @@ scan:
 # Tag as stable after successful scan (manual)
 tag-stable:
   stage: push
+  tags:
+    - local
   image:
     name: gcr.io/go-containerregistry/crane:debug
     entrypoint: [""]
