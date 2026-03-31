@@ -44,8 +44,13 @@ RUN apk add --no-cache \
 
 WORKDIR /build
 
-# Clone Bitcoin Core source
-RUN git clone --depth 1 --branch "v${BITCOIN_VERSION}" https://github.com/bitcoin/bitcoin.git
+# Clone Bitcoin Core source (with retry for network issues)
+RUN git config --global http.postBuffer 524288000 && \
+    for i in 1 2 3 4 5; do \
+      git clone --depth 1 --branch "v${BITCOIN_VERSION}" https://github.com/bitcoin/bitcoin.git && break || \
+      (echo "Retry $i/5: git clone failed, waiting..." && sleep 10); \
+    done && \
+    test -d bitcoin
 
 WORKDIR /build/bitcoin
 
