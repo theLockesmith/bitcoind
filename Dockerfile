@@ -24,29 +24,23 @@ FROM alpine:${ALPINE_VERSION} AS source-builder
 
 ARG BITCOIN_VERSION
 
-# Force IPv4 for Alpine CDN and install build dependencies
-# The cluster's DNS returns IPv6 addresses first, but IPv6 egress isn't available
-# Must combine hosts modification with apk in same RUN for Kaniko compatibility
-RUN echo "151.101.2.132 dl-cdn.alpinelinux.org" >> /etc/hosts && \
-    for i in 1 2 3 4 5; do \
-      apk add --no-cache \
-        autoconf \
-        automake \
-        boost-dev \
-        build-base \
-        chrpath \
-        file \
-        libevent-dev \
-        libtool \
-        linux-headers \
-        sqlite-dev \
-        zeromq-dev \
-        git \
-        cmake \
-        pkgconf \
-        python3 \
-      && break || (echo "Retry $i/5: waiting for network..." && sleep 10); \
-    done
+# Install build dependencies
+RUN apk add --no-cache \
+      autoconf \
+      automake \
+      boost-dev \
+      build-base \
+      chrpath \
+      file \
+      libevent-dev \
+      libtool \
+      linux-headers \
+      sqlite-dev \
+      zeromq-dev \
+      git \
+      cmake \
+      pkgconf \
+      python3
 
 WORKDIR /build
 
