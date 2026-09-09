@@ -60,12 +60,16 @@ check-releases:
       dotenv: build.env
     expire_in: 1 hour
 
-# Build image on local runner (uses host docker socket)
+# Build image on local runner (Docker-in-Docker).
+# The runner injects DOCKER_HOST and DOCKER_TLS_CERTDIR; no job-level
+# variables needed.
 build:
   stage: build
   tags:
     - local
   image: docker:27
+  services:
+    - docker:27-dind
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "web"
